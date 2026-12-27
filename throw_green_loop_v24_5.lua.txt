@@ -286,30 +286,65 @@ local function findMineButton()
     end
     return nil
 end
+
+local function tapTouchOrMouse(x, y)
+    local inset = GuiService:GetGuiInset()
+    local ax, ay = x + inset.X, y + inset.Y
+    -- Touch (أفضل للتطبيقات/التابلت في روبلوكس)
+    pcall(function()
+        VirtualInput:SendTouchEvent(1, Enum.UserInputState.Begin.Value, ax, ay)
+        task.wait(0.03)
+        VirtualInput:SendTouchEvent(1, Enum.UserInputState.End.Value, ax, ay)
+    end)
+    -- Mouse fallback
+    pcall(function()
+        VirtualInput:SendMouseButtonEvent(ax, ay, 0, true, game, 0)
+        task.wait(0.02)
+        VirtualInput:SendMouseButtonEvent(ax, ay, 0, false, game, 0)
+    end)
+end
+
 local function mineBlock(block)
     stopWalking()
-    state.reason = "mining LuckyBlock..."
+    state.reason = "mining (Tap to Mine)..."
     local cam = Workspace.CurrentCamera
-    for _ = 1, CONFIG.MINE_MAX_TAPS do
+    local lastHpCheck = os.clock()
+
+    for i = 1, CONFIG.MINE_MAX_TAPS do
         if not state.enabled or not block or not block.Parent then break end
         local p = objectPosition(block)
         if not p then break end
-        if cam then pcall(function() cam.CFrame = CFrame.lookAt(cam.CFrame.Position, p) end) end
+
+        -- إذا ابتعدت البلوكة أو اللاعب، قرّب شوي
+        if hrp and (hrp.Position - p).Magnitude > CONFIG.STOP_RADIUS + 10 then
+            moveToBlock(block)
+        end
+
+        if cam then
+            pcall(function() cam.CFrame = CFrame.lookAt(cam.CFrame.Position, p) end)
+        end
+
         firePrompts(block)
         local btn = findMineButton()
         if btn then tapButton(btn, true) end
-        local vp = cam and cam.ViewportSize or Vector2.new(1080, 600)
-        local x, y = vp.X / 2, vp.Y / 2
+
+        local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+        local x, y = vp.X * 0.5, vp.Y * 0.5
         if cam then
             local sp, on = cam:WorldToViewportPoint(p)
-            if on and sp.Z > 0 then x, y = sp.X, sp.Y end
+            if on and sp.Z > 0 then
+                x = math.clamp(sp.X, vp.X * 0.25, vp.X * 0.75)
+                y = math.clamp(sp.Y, vp.Y * 0.25, vp.Y * 0.75)
+            end
         end
-        tapScreen(x, y, false, nil)
+
+        tapTouchOrMouse(x, y)
         state.mines += 1
-        task.wait(CONFIG.MINE_DELAY)
+        task.wait(0.08)
     end
     markTried(block)
 end
+
 
 local function waitReady()
     while state.enabled do
